@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll | PayFlow</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>PayFlow</h2>
+    <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+    <nav>
+        <a href="/">Dashboard</a>
+        <a href="/pages/employees.html">Employees</a>
+        <a class="active" href="/pages/payroll.html">Payroll</a>
+        <a href="/pages/attendance.html">Attendance</a>
+        <a href="/pages/payslip.html">Payslips</a>
+        <a href="/pages/reports.html">Reports</a>
+        <a href="/pages/settings.html">Settings</a>
+    </nav>
+
+    <div class="admin">
+        <strong>Administrator</strong>
+        <small>System Admin</small>
+    </div>
+</div>
+
+<div class="main">
+    <h1>Payroll Management</h1>
+    <p>Manage employee salaries and payments.</p>
+
+    <div class="cards">
+        <div class="card">
+            <h3>Total Payroll Records</h3>
+            <h2 id="totalRecords">0</h2>
+        </div>
+
+        <div class="card">
+            <h3>Total Paid</h3>
+            <h2 id="totalPaid">₹0.00</h2>
+        </div>
+
+        <div class="card">
+            <h3>Pending Payments</h3>
+            <h2 id="totalPending">₹0.00</h2>
+        </div>
+    </div>
+
+    <div class="form-container">
+        <h2>Process Employee Payroll</h2>
+
+        <form id="payrollForm">
+
+            <label>Employee</label>
+            <select id="employee" required>
+                <option value="">Select Employee</option>
+            </select>
+
+            <label>Payroll Month</label>
+            <input type="month" id="month" required>
+
+            <label>Basic Salary (₹)</label>
+            <input type="number" id="basicSalary"
+                   min="0" step="0.01" required>
+
+            <label>Allowances (₹)</label>
+            <input type="number" id="allowances"
+                   min="0" step="0.01" value="0" required>
+
+            <label>Deductions (₹)</label>
+            <input type="number" id="deductions"
+                   min="0" step="0.01" value="0" required>
+
+            <label>Net Salary (₹)</label>
+            <input type="number" id="netSalary" readonly>
+
+            <label>Payment Status</label>
+            <select id="paymentStatus" required>
+                <option value="Pending">Pending</option>
+                <option value="Paid">Paid</option>
+            </select>
+
+            <button type="submit">Save Payroll</button>
+        </form>
+
+        <p id="message"></p>
+    </div>
+
+    <div class="table-container">
+        <h2>Payroll History</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Employee ID</th>
+                    <th>Month</th>
+                    <th>Basic Salary</th>
+                    <th>Allowances</th>
+                    <th>Deductions</th>
+                    <th>Net Salary</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+            <tbody id="payrollTable">
+                <tr>
+                    <td colspan="7">Loading payroll records...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const employeeSelect = document.getElementById("employee");
+const basicSalary = document.getElementById("basicSalary");
+const allowances = document.getElementById("allowances");
+const deductions = document.getElementById("deductions");
+const netSalary = document.getElementById("netSalary");
+const payrollForm = document.getElementById("payrollForm");
+const message = document.getElementById("message");
+
+let employees = [];
+
+function calculateNetSalary() {
+    const basic = Number(basicSalary.value) || 0;
+    const extra = Number(allowances.value) || 0;
+    const minus = Number(deductions.value) || 0;
+
+    netSalary.value = (basic + extra - minus).toFixed(2);
+}
+
+basicSalary.addEventListener("input", calculateNetSalary);
+allowances.addEventListener("input", calculateNetSalary);
+deductions.addEventListener("input", calculateNetSalary);
+
+async function loadEmployees() {
+    const response = await fetch("/api/employees");
+    const data = await response.text();
+
+    employees = data.trim()
+        ? data.trim().split("\n").map(line => {
+            const fields = line.split("|");
+            return {
+                id: fields[0],
+                name: fields[1],
+                salary: Number(fields[4])
+            };
+        })
+        : [];
+
+    employeeSelect.innerHTML =
+        '<option value="">Select Employee</option>';
+
+    employees.forEach(emp => {
+        const option = document.createElement("option");
+        option.value = emp.id;
+        option.textContent = emp.id + " - " + emp.name;
+        employeeSelect.appendChild(option);
+    });
+}
+
+employeeSelect.addEventListener("change", function() {
+    const employee = employees.find(
+        emp => emp.id === this.value
+    );
+
+    if (employee) {
+        basicSalary.value = employee.salary.toFixed(2);
+    } else {
+        basicSalary.value = "";
+    }
+
+    calculateNetSalary();
+});
+
+async function loadPayroll() {
+    const response = await fetch("/api/payroll");
+    const data = await response.text();
+
+    const records = data.trim()
+        ? data.trim().split("\n").map(line => line.split("|"))
+        : [];
+
+    const table = document.getElementById("payrollTable");
+    table.innerHTML = "";
+
+    let paid = 0;
+    let pending = 0;
+
+    if (records.length === 0) {
+        table.innerHTML =
+            '<tr><td colspan="7">No payroll records yet.</td></tr>';
+    }
+
+    records.forEach(record => {
+        if (record.length < 7) return;
+
+        const id = record[0] || "";
+	const month = record[1] || "";
+	const basic = record[2] || "0.00";
+	const extra = record[3] || "0.00";
+	const minus = record[4] || "0.00";
+	const net = record[5] || "0.00";
+	const status = (record[6] || "").trim() || "Pending";
+
+        const row = document.createElement("tr");
+
+        [id, month, basic, extra, minus, net, status]
+            .forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+
+        table.appendChild(row);
+
+        if (status === "Paid") {
+            paid += Number(net);
+        } else {
+            pending += Number(net);
+        }
+    });
+
+    document.getElementById("totalRecords").textContent =
+        records.length;
+
+    document.getElementById("totalPaid").textContent =
+        "₹" + paid.toFixed(2);
+
+    document.getElementById("totalPending").textContent =
+        "₹" + pending.toFixed(2);
+}
+
+payrollForm.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    const basic = Number(basicSalary.value);
+    const extra = Number(allowances.value);
+    const minus = Number(deductions.value);
+    const net = basic + extra - minus;
+
+    if (net < 0) {
+        message.textContent = "Deductions cannot exceed total salary.";
+        return;
+    }
+
+    const formData = new URLSearchParams({
+        employee_id: employeeSelect.value,
+        month: document.getElementById("month").value,
+        basic_salary: basic.toFixed(2),
+        allowances: extra.toFixed(2),
+        deductions: minus.toFixed(2),
+        net_salary: net.toFixed(2),
+        payment_status: document.getElementById("paymentStatus").value
+    });
+
+    const response = await fetch("/api/payroll", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: formData
+    });
+
+    const result = await response.text();
+
+if (response.status === 409) {
+    message.textContent = "⚠️ Payroll already exists for this employee and month!";
+} else if (response.ok) {
+    message.textContent = "✅ Payroll saved successfully!";
+    payrollForm.reset();
+    basicSalary.value = "";
+    netSalary.value = "";
+    await loadPayroll();
+} else {
+    message.textContent = "❌ " + result;
+}
+});
+
+const today = new Date();
+document.getElementById("month").value =
+    today.getFullYear() + "-" +
+    String(today.getMonth() + 1).padStart(2, "0");
+
+loadEmployees();
+loadPayroll();
+</script>
+
+</body>
+</html>

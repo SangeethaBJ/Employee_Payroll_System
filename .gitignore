@@ -1,0 +1,5 @@
+payroll
+*.o
+*.tmp
+src/server_backup.c
+data/*.txt

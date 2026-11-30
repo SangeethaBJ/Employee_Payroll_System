@@ -1,0 +1,293 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance | PayFlow</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .attendance-content { padding: 30px; }
+        .attendance-form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+        .attendance-form input, .attendance-form select {
+            width: 100%; padding: 12px; border: 1px solid #ddd;
+            border-radius: 8px; margin-top: 6px;
+        }
+        .attendance-form button { grid-column: 1 / -1; }
+        .attendance-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .attendance-table th, .attendance-table td {
+            padding: 13px; text-align: left; border-bottom: 1px solid #eee;
+        }
+        #message { margin-top: 12px; }
+        @media(max-width: 650px) {
+            .attendance-content { padding: 15px; }
+            .attendance-form { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <h2>PayFlow</h2>
+        <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/pages/employees.html">Employees</a>
+            <a href="/pages/payroll.html">Payroll</a>
+            <a class="active" href="/pages/attendance.html">Attendance</a>
+            <a href="/pages/payslip.html">Payslips</a>
+        <a href="/pages/reports.html">Reports</a>
+            <a href="/pages/settings.html">Settings</a>
+        </nav>
+
+        <div class="admin">
+            <strong>Admin Panel</strong>
+            <small>Administrator</small>
+        </div>
+    </aside>
+
+    <main class="main attendance-content">
+        <h1>Attendance Management</h1>
+        <p>Record and manage employee attendance.</p>
+
+        <div class="cards">
+            <div class="card">
+                <h3>Total Employees</h3>
+                <h2 id="totalEmployees">0</h2>
+            </div>
+            <div class="card">
+                <h3>Present Today</h3>
+                <h2 id="presentToday">0</h2>
+            </div>
+            <div class="card">
+                <h3>Absent Today</h3>
+                <h2 id="absentToday">0</h2>
+            </div>
+        </div>
+
+        <section class="card">
+            <h2>Mark Attendance</h2>
+            <form id="attendanceForm" class="attendance-form">
+                <div>
+                    <label>Employee</label>
+                    <select id="employeeId" required>
+                        <option value="">Select Employee</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label>Date</label>
+                    <input type="date" id="attendanceDate" required>
+                </div>
+
+                <div>
+                    <label>Check In</label>
+                    <input type="time" id="checkIn">
+                </div>
+
+                <div>
+                    <label>Check Out</label>
+                    <input type="time" id="checkOut">
+                </div>
+
+                <div>
+                    <label>Status</label>
+                    <select id="attendanceStatus" required>
+                        <option value="Present">Present</option>
+                        <option value="Absent">Absent</option>
+                        <option value="Leave">Leave</option>
+                    </select>
+                </div>
+
+                <button type="submit">Save Attendance</button>
+            </form>
+            <p id="message"></p>
+        </section>
+
+        <section class="card">
+            <h2>Attendance Records</h2>
+            <div style="overflow-x:auto">
+                <table class="attendance-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Date</th>
+                            <th>Check In</th>
+                            <th>Check Out</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="attendanceList">
+                        <tr><td colspan="5">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+<script>
+const form = document.getElementById("attendanceForm");
+const employeeSelect = document.getElementById("employeeId");
+const dateInput = document.getElementById("attendanceDate");
+const statusSelect = document.getElementById("attendanceStatus");
+const message = document.getElementById("message");
+const attendanceList = document.getElementById("attendanceList");
+
+let employees = [];
+let records = [];
+
+function todayLocal() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+dateInput.value = todayLocal();
+
+async function loadEmployees() {
+    const response = await fetch("/api/employees");
+    if (!response.ok) throw new Error("Could not load employees");
+
+    const data = await response.text();
+    employees = data.trim() ? data.trim().split("\n").map(line => {
+        const parts = line.split("|");
+        return {
+            id: parts[0],
+            name: parts[1] || parts[0]
+        };
+    }) : [];
+
+    employeeSelect.innerHTML = '<option value="">Select Employee</option>';
+
+    employees.forEach(emp => {
+        const option = document.createElement("option");
+        option.value = emp.id;
+        option.textContent = `${emp.id} - ${emp.name}`;
+        employeeSelect.appendChild(option);
+    });
+
+    document.getElementById("totalEmployees").textContent = employees.length;
+}
+
+async function loadAttendance() {
+    const response = await fetch("/api/attendance");
+    if (!response.ok) throw new Error("Could not load attendance");
+
+    const data = await response.text();
+
+    records = data.trim() ? data.trim().split("\n").map(line => {
+        const p = line.split("|");
+        return {
+            id: p[0],
+            date: p[1],
+            checkIn: p[2],
+            checkOut: p[3],
+            status: p[4]
+        };
+    }) : [];
+
+    attendanceList.replaceChildren();
+
+    if (records.length === 0) {
+        const row = attendanceList.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 5;
+        cell.textContent = "No attendance records yet.";
+    } else {
+        records.slice().reverse().forEach(record => {
+            const employee = employees.find(e => e.id === record.id);
+            const row = attendanceList.insertRow();
+
+            [
+                employee ? employee.name : record.id,
+                record.date,
+                record.checkIn,
+                record.checkOut,
+                record.status
+            ].forEach(value => {
+                row.insertCell().textContent = value;
+            });
+        });
+    }
+
+    const today = todayLocal();
+    const todayRecords = records.filter(r => r.date === today);
+
+    document.getElementById("presentToday").textContent =
+        todayRecords.filter(r => r.status === "Present").length;
+
+    document.getElementById("absentToday").textContent =
+        todayRecords.filter(r => r.status === "Absent").length;
+}
+
+statusSelect.addEventListener("change", () => {
+    const isPresent = statusSelect.value === "Present";
+    document.getElementById("checkIn").required = isPresent;
+    document.getElementById("checkOut").required = isPresent;
+});
+
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const status = statusSelect.value;
+    const checkIn = document.getElementById("checkIn").value;
+    const checkOut = document.getElementById("checkOut").value;
+
+    if (status === "Present" && (!checkIn || !checkOut)) {
+        message.textContent = "Please enter check-in and check-out times.";
+        return;
+    }
+
+    const payload = new URLSearchParams({
+        employee_id: employeeSelect.value,
+        date: dateInput.value,
+        check_in: status === "Present" ? checkIn : "-",
+        check_out: status === "Present" ? checkOut : "-",
+        status: status
+    });
+
+    try {
+        const response = await fetch("/api/attendance", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: payload
+        });
+
+        const result = await response.text();
+
+        if (response.status === 409) {
+            message.textContent = "Attendance already exists for this employee on this date.";
+            return;
+        }
+
+        if (!response.ok) {
+            message.textContent = result || "Unable to save attendance.";
+            return;
+        }
+
+        message.textContent = "Attendance saved successfully!";
+        form.reset();
+        dateInput.value = todayLocal();
+        statusSelect.dispatchEvent(new Event("change"));
+
+        await loadAttendance();
+    } catch (error) {
+        message.textContent = "Server error. Please try again.";
+    }
+});
+
+async function initialize() {
+    try {
+        await loadEmployees();
+        await loadAttendance();
+        statusSelect.dispatchEvent(new Event("change"));
+    } catch (error) {
+        message.textContent = "Unable to load data. Please refresh the page.";
+    }
+}
+
+initialize();
+</script>
+</body>
+</html>

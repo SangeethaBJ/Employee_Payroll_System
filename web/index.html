@@ -1,0 +1,255 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PayFlow | Payroll Dashboard</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+        <h2>PayFlow</h2>
+        <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+        <nav>
+            <a class="active" href="/">Dashboard</a>
+            <a href="/pages/employees.html">Employees</a>
+            <a href="/pages/payroll.html">Payroll</a>
+            <a href="/pages/attendance.html">Attendance</a>
+            <a href="/pages/payslip.html">Payslips</a>
+        <a href="/pages/reports.html">Reports</a>
+            <a href="/pages/settings.html">Settings</a>
+        </nav>
+
+        <div class="admin">
+            <strong>Admin Panel</strong>
+            <small>Administrator</small>
+        </div>
+    </aside>
+
+    <main class="main">
+
+        <header>
+            <div>
+                <h1>Dashboard</h1>
+                <p>Welcome back! Here's your payroll overview.</p>
+            </div>
+            <div class="profile">Admin</div>
+        </header>
+
+        <section class="cards">
+
+            <div class="card">
+                <p>Total Employees</p>
+                <h2 id="totalEmployees">0</h2>
+                <span>Registered employees</span>
+            </div>
+
+            <div class="card">
+                <p>Monthly Payroll</p>
+                <h2 id="monthlyPayroll">₹0</h2>
+                <span>Total registered salaries</span>
+            </div>
+
+            <div class="card">
+                <p>Present Today</p>
+                <h2 id="presentToday">0</h2>
+                <span>Employees present today</span>
+            </div>
+
+           <div class="card">
+    <p>Pending Payments</p>
+    <h2 id="pendingPayments">₹0</h2>
+    <span id="pendingCount">0 pending records</span>
+</div>
+
+        </section>
+
+        <section class="panel">
+
+            <div class="panel-heading">
+                <div>
+                    <h2>Recent Employees</h2>
+                    <p>Recently registered employees</p>
+                </div>
+
+                <button onclick="location.href='/pages/employees.html'">
+                    Add Employee
+                </button>
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Employee ID</th>
+                            <th>Name</th>
+                            <th>Department</th>
+                            <th>Salary</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="recentEmployees">
+                        <tr>
+                            <td colspan="5">Loading employees...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        function todayLocal() {
+            const d = new Date();
+
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        }
+
+        async function loadDashboard() {
+
+            const employeeTable = document.getElementById("recentEmployees");
+
+            try {
+                const [employeeResponse, attendanceResponse, payrollResponse] =
+    await Promise.all([
+        fetch("/api/employees"),
+        fetch("/api/attendance"),
+        fetch("/api/payroll")
+    ]);
+
+                if (!employeeResponse.ok || !attendanceResponse.ok || !payrollResponse.ok) {
+                    throw new Error("Failed to load dashboard data");
+                }
+
+                const data = await employeeResponse.text();
+                const payrollData = await payrollResponse.text();
+
+const payrollRecords = payrollData.trim()
+    ? payrollData.trim().split(/\r?\n/).map(line => line.split("|"))
+    : [];
+
+const pendingRecords = payrollRecords.filter(
+    record => record.length >= 7 && record[6].trim() === "Pending"
+);
+
+const pendingAmount = pendingRecords.reduce(
+    (total, record) => total + Number(record[5]), 0
+);
+
+document.getElementById("pendingPayments").textContent =
+    "₹" + pendingAmount.toLocaleString("en-IN");
+
+document.getElementById("pendingCount").textContent =
+    pendingRecords.length + " pending records";
+
+                const employees = data.trim()
+                    ? data.trim().split(/\r?\n/).map(line => {
+                        const fields = line.split("|");
+
+                        if (fields.length !== 5) return null;
+
+                        return {
+                            id: fields[0],
+                            name: fields[1],
+                            email: fields[2],
+                            department: fields[3],
+                            salary: Number(fields[4])
+                        };
+                    }).filter(employee => employee !== null)
+                    : [];
+
+                // Total employees
+                document.getElementById("totalEmployees").textContent =
+                    employees.length;
+
+                // Monthly payroll
+                const totalSalary = employees.reduce(
+                    (sum, employee) => sum + employee.salary, 0
+                );
+
+                document.getElementById("monthlyPayroll").textContent =
+                    "₹" + totalSalary.toLocaleString("en-IN");
+
+                // Present today
+                const attendanceData = await attendanceResponse.text();
+
+                const attendanceRecords = attendanceData.trim()
+                    ? attendanceData.trim().split(/\r?\n/).map(line => {
+                        const fields = line.split("|");
+
+                        return {
+                            id: fields[0],
+                            date: fields[1],
+                            status: fields[4]
+                        };
+                    })
+                    : [];
+
+                const presentCount = attendanceRecords.filter(record =>
+                    record.date === todayLocal() &&
+                    record.status === "Present"
+                ).length;
+
+                document.getElementById("presentToday").textContent =
+                    presentCount;
+
+                // Recent employees
+                employeeTable.innerHTML = "";
+
+                if (employees.length === 0) {
+                    employeeTable.innerHTML =
+                        '<tr><td colspan="5">No employees registered.</td></tr>';
+                    return;
+                }
+
+                const recent = employees.slice(-5).reverse();
+
+                recent.forEach(employee => {
+
+                    const row = document.createElement("tr");
+
+                    const values = [
+                        employee.id,
+                        employee.name,
+                        employee.department,
+                        "₹" + employee.salary.toLocaleString("en-IN")
+                    ];
+
+                    values.forEach(value => {
+                        const cell = document.createElement("td");
+                        cell.textContent = value;
+                        row.appendChild(cell);
+                    });
+
+                    const statusCell = document.createElement("td");
+                    const status = document.createElement("span");
+
+                    status.className = "status";
+                    status.textContent = "Registered";
+
+                    statusCell.appendChild(status);
+                    row.appendChild(statusCell);
+
+                    employeeTable.appendChild(row);
+                });
+
+            } catch (error) {
+                employeeTable.innerHTML =
+                    '<tr><td colspan="5">Unable to load employee records.</td></tr>';
+
+                console.error(error);
+            }
+        }
+
+        loadDashboard();
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,337 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports | PayFlow</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        .report-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .report-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .report-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.05);
+        }
+
+        .report-card p {
+            color: #777;
+            margin-bottom: 10px;
+        }
+
+        .report-card h2 {
+            color: #252b45;
+            font-size: 25px;
+        }
+
+        .report-section {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.05);
+        }
+
+        .report-section h2 {
+            margin-bottom: 20px;
+            color: #252b45;
+        }
+
+        .report-section table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .report-section th,
+        .report-section td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .report-section th {
+            background: #f5f6fc;
+            color: #555;
+        }
+
+        .report-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .report-actions button {
+            padding: 11px 18px;
+            border: none;
+            border-radius: 7px;
+            background: #6268d9;
+            color: white;
+            cursor: pointer;
+        }
+
+        .report-actions button:hover {
+            background: #4d53bd;
+        }
+
+        .report-message {
+            color: #6268d9;
+            margin-top: 12px;
+        }
+
+        @media print {
+            .sidebar, .report-actions, .report-header button {
+                display: none !important;
+            }
+
+            .main {
+                margin: 0;
+                padding: 10px;
+                width: 100%;
+            }
+
+            body {
+                background: white;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <h2>PayFlow</h2>
+    <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+    <nav>
+        <a href="/">Dashboard</a>
+        <a href="/pages/employees.html">Employees</a>
+        <a href="/pages/payroll.html">Payroll</a>
+        <a href="/pages/attendance.html">Attendance</a>
+        <a href="/pages/payslip.html">Payslips</a>
+        <a href="/pages/reports.html" class="active">Reports</a>
+        <a href="/pages/settings.html">Settings</a>
+    </nav>
+
+    <div class="admin">
+        <strong>Admin</strong>
+        <small>Administrator</small>
+    </div>
+</div>
+
+<div class="main">
+
+    <div class="report-header">
+        <div>
+            <h1>Reports & Analytics</h1>
+            <p>Overview of employee and payroll information</p>
+        </div>
+
+        <div class="report-actions">
+            <button onclick="window.print()">Print Report</button>
+            <button onclick="loadReports()">Refresh Data</button>
+        </div>
+    </div>
+
+    <div class="report-grid">
+
+        <div class="report-card">
+            <p>Total Employees</p>
+            <h2 id="totalEmployees">0</h2>
+        </div>
+
+        <div class="report-card">
+            <p>Total Payroll Records</p>
+            <h2 id="totalRecords">0</h2>
+        </div>
+
+        <div class="report-card">
+            <p>Total Amount Paid</p>
+            <h2 id="totalPaid">₹0.00</h2>
+        </div>
+
+        <div class="report-card">
+            <p>Pending Payments</p>
+            <h2 id="totalPending">₹0.00</h2>
+        </div>
+
+    </div>
+
+    <div class="report-section">
+        <h2>Department-wise Employee Report</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Department</th>
+                    <th>Number of Employees</th>
+                </tr>
+            </thead>
+            <tbody id="departmentTable">
+                <tr>
+                    <td colspan="2">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="report-section">
+        <h2>Payroll Summary</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Employee ID</th>
+                    <th>Month</th>
+                    <th>Net Salary</th>
+                    <th>Payment Status</th>
+                </tr>
+            </thead>
+            <tbody id="payrollTable">
+                <tr>
+                    <td colspan="4">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="report-message" id="reportMessage"></p>
+    </div>
+
+</div>
+
+<script>
+async function loadReports() {
+    try {
+        const [employeeResponse, payrollResponse] = await Promise.all([
+            fetch("/api/employees"),
+            fetch("/api/payroll")
+        ]);
+
+        if (!employeeResponse.ok || !payrollResponse.ok) {
+            throw new Error("Unable to load report data.");
+        }
+
+        const employeeText = await employeeResponse.text();
+        const payrollText = await payrollResponse.text();
+
+        const employees = employeeText.trim()
+            ? employeeText.trim().split("\n").map(line => {
+                const f = line.split("|");
+                return {
+                    id: f[0],
+                    name: f[1],
+                    department: f[3]
+                };
+            })
+            : [];
+
+        const payroll = payrollText.trim()
+            ? payrollText.trim().split("\n")
+                .map(line => line.split("|"))
+                .filter(f => f.length >= 7)
+            : [];
+
+        document.getElementById("totalEmployees").textContent =
+            employees.length;
+
+        document.getElementById("totalRecords").textContent =
+            payroll.length;
+
+        let paid = 0;
+        let pending = 0;
+
+        payroll.forEach(record => {
+            const amount = Number(record[5]) || 0;
+
+            if (record[6] === "Paid") {
+                paid += amount;
+            } else if (record[6] === "Pending") {
+                pending += amount;
+            }
+        });
+
+        document.getElementById("totalPaid").textContent =
+            "₹" + paid.toLocaleString("en-IN", {
+                minimumFractionDigits: 2
+            });
+
+        document.getElementById("totalPending").textContent =
+            "₹" + pending.toLocaleString("en-IN", {
+                minimumFractionDigits: 2
+            });
+
+        const departments = {};
+
+        employees.forEach(employee => {
+            const department = employee.department || "Unassigned";
+            departments[department] = (departments[department] || 0) + 1;
+        });
+
+        const departmentTable =
+            document.getElementById("departmentTable");
+
+        departmentTable.innerHTML = "";
+
+        if (Object.keys(departments).length === 0) {
+            departmentTable.innerHTML =
+                '<tr><td colspan="2">No employee records found.</td></tr>';
+        } else {
+            Object.entries(departments).forEach(([department, count]) => {
+                departmentTable.innerHTML += `
+                    <tr>
+                        <td>${department}</td>
+                        <td>${count}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        const payrollTable = document.getElementById("payrollTable");
+        payrollTable.innerHTML = "";
+
+        if (payroll.length === 0) {
+            payrollTable.innerHTML =
+                '<tr><td colspan="4">No payroll records found.</td></tr>';
+        } else {
+            payroll.forEach(record => {
+                payrollTable.innerHTML += `
+                    <tr>
+                        <td>${record[0]}</td>
+                        <td>${record[1]}</td>
+                        <td>₹${Number(record[5]).toLocaleString("en-IN")}</td>
+                        <td>${record[6]}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        document.getElementById("reportMessage").textContent =
+            "Report data loaded successfully.";
+
+    } catch (error) {
+        document.getElementById("reportMessage").textContent =
+            error.message;
+    }
+}
+
+loadReports();
+</script>
+
+</body>
+</html>

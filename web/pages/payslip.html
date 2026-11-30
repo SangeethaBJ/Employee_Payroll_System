@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payslip | PayFlow</title>
+    <link rel="stylesheet" href="/css/style.css">
+
+    <style>
+        .payslip-box {
+            background: white;
+            padding: 35px;
+            margin-top: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            color: #252a40;
+        }
+
+        .payslip-header {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 2px solid #7c83ff;
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+        }
+
+        .payslip-header h2 {
+            color: #7c83ff;
+        }
+
+        .salary-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .salary-table th,
+        .salary-table td {
+            padding: 14px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+        }
+
+        .net-salary {
+            margin-top: 25px;
+            padding: 20px;
+            background: #f0f1ff;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .payslip-actions {
+            margin-top: 20px;
+        }
+
+        .payslip-actions button {
+            margin-right: 10px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 7px;
+            background: #7c83ff;
+            color: white;
+            cursor: pointer;
+        }
+
+        @media print {
+            .sidebar, .payslip-actions, .selection-area,
+            .main > h1, .main > p {
+                display: none !important;
+            }
+
+            .main {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+            }
+
+            .payslip-box {
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <h2>PayFlow</h2>
+    <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+    <nav>
+        <a href="/">Dashboard</a>
+        <a href="/pages/employees.html">Employees</a>
+        <a href="/pages/payroll.html">Payroll</a>
+        <a href="/pages/attendance.html">Attendance</a>
+        <a class="active" href="/pages/payslip.html">Payslips</a>
+        <a href="/pages/reports.html">Reports</a>
+        <a href="/pages/settings.html">Settings</a>
+    </nav>
+
+    <div class="admin">
+        <strong>Administrator</strong>
+        <small>System Admin</small>
+    </div>
+</div>
+
+<div class="main">
+
+    <h1>Payslip Generation</h1>
+    <p>Generate and print employee salary slips.</p>
+
+    <div class="selection-area form-container">
+        <h2>Select Payroll Record</h2>
+
+        <label>Employee</label>
+        <select id="employee">
+            <option value="">Select Employee</option>
+        </select>
+
+        <label>Payroll Month</label>
+        <select id="month">
+            <option value="">Select Month</option>
+        </select>
+
+        <button onclick="generatePayslip()">Generate Payslip</button>
+        <p id="message"></p>
+    </div>
+
+    <div id="payslip" class="payslip-box" style="display:none;">
+
+        <div class="payslip-header">
+            <div>
+                <h2>PayFlow</h2>
+                <p>Employee Payroll Management</p>
+            </div>
+
+            <div style="text-align:right;">
+                <h3>SALARY SLIP</h3>
+                <p id="slipMonth"></p>
+            </div>
+        </div>
+
+        <h3>Employee Information</h3>
+
+        <table class="salary-table">
+            <tr>
+                <th>Employee ID</th>
+                <td id="slipId"></td>
+                <th>Employee Name</th>
+                <td id="slipName"></td>
+            </tr>
+
+            <tr>
+                <th>Department</th>
+                <td id="slipDepartment"></td>
+                <th>Payment Status</th>
+                <td id="slipStatus"></td>
+            </tr>
+        </table>
+
+        <h3 style="margin-top:30px;">Salary Details</h3>
+
+        <table class="salary-table">
+            <thead>
+                <tr>
+                    <th>Description</th>
+                    <th>Amount (₹)</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                <tr>
+                    <td>Basic Salary</td>
+                    <td id="slipBasic"></td>
+                </tr>
+
+                <tr>
+                    <td>Allowances</td>
+                    <td id="slipAllowances"></td>
+                </tr>
+
+                <tr>
+                    <td>Deductions</td>
+                    <td id="slipDeductions"></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="net-salary">
+            <span>Net Salary</span>
+            <span id="slipNet"></span>
+        </div>
+
+        <p style="margin-top:30px;text-align:center;color:#777;">
+            This is a computer-generated payslip.
+        </p>
+
+        <div class="payslip-actions">
+            <button onclick="window.print()">Print / Save as PDF</button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+let employees = [];
+let payrollRecords = [];
+
+async function loadData() {
+    const [employeeResponse, payrollResponse] = await Promise.all([
+        fetch("/api/employees"),
+        fetch("/api/payroll")
+    ]);
+
+    const employeeData = await employeeResponse.text();
+    const payrollData = await payrollResponse.text();
+
+    employees = employeeData.trim()
+        ? employeeData.trim().split("\n").map(line => {
+            const f = line.split("|");
+            return {
+                id: f[0],
+                name: f[1],
+                department: f[3]
+            };
+        })
+        : [];
+
+    payrollRecords = payrollData.trim()
+        ? payrollData.trim().split("\n")
+            .map(line => line.split("|"))
+            .filter(record => record.length >= 7)
+        : [];
+
+    const employeeSelect = document.getElementById("employee");
+
+    employees.forEach(emp => {
+        const option = document.createElement("option");
+        option.value = emp.id;
+        option.textContent = emp.id + " - " + emp.name;
+        employeeSelect.appendChild(option);
+    });
+}
+
+document.getElementById("employee").addEventListener("change", function() {
+    const monthSelect = document.getElementById("month");
+    monthSelect.innerHTML = '<option value="">Select Month</option>';
+
+    const months = [...new Set(
+        payrollRecords
+            .filter(record => record[0] === this.value)
+            .map(record => record[1])
+    )];
+
+    months.forEach(month => {
+        const option = document.createElement("option");
+        option.value = month;
+        option.textContent = month;
+        monthSelect.appendChild(option);
+    });
+
+    document.getElementById("payslip").style.display = "none";
+});
+
+function generatePayslip() {
+    const id = document.getElementById("employee").value;
+    const month = document.getElementById("month").value;
+    const message = document.getElementById("message");
+
+    if (!id || !month) {
+        message.textContent = "Please select an employee and month.";
+        return;
+    }
+
+    const record = payrollRecords.find(
+        r => r[0] === id && r[1] === month
+    );
+
+    if (!record) {
+        message.textContent = "Payroll record not found.";
+        return;
+    }
+
+    const employee = employees.find(emp => emp.id === id);
+
+    if (!employee) {
+        message.textContent = "Employee details not found.";
+        return;
+    }
+
+    document.getElementById("slipId").textContent = employee.id;
+    document.getElementById("slipName").textContent = employee.name;
+    document.getElementById("slipDepartment").textContent = employee.department;
+    document.getElementById("slipMonth").textContent = month;
+    document.getElementById("slipStatus").textContent = record[6];
+
+    document.getElementById("slipBasic").textContent =
+        "₹" + Number(record[2]).toFixed(2);
+
+    document.getElementById("slipAllowances").textContent =
+        "₹" + Number(record[3]).toFixed(2);
+
+    document.getElementById("slipDeductions").textContent =
+        "₹" + Number(record[4]).toFixed(2);
+
+    document.getElementById("slipNet").textContent =
+        "₹" + Number(record[5]).toFixed(2);
+
+    document.getElementById("payslip").style.display = "block";
+    message.textContent = "Payslip generated successfully!";
+}
+
+loadData();
+</script>
+
+</body>
+</html>

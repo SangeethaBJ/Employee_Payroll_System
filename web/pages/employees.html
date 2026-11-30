@@ -1,0 +1,288 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Employees | PayFlow</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+
+    <aside class="sidebar">
+        <h2>PayFlow</h2>
+        <p class="subtitle">PAYROLL MANAGEMENT</p>
+
+        <nav>
+            <a href="/">Dashboard</a>
+            <a class="active" href="/pages/employees.html">Employees</a>
+            <a href="/pages/payroll.html">Payroll</a>
+            <a href="/pages/attendance.html">Attendance</a>
+            <a href="/pages/payslip.html">Payslips</a>
+            <a href="/pages/reports.html">Reports</a>
+            <a href="/pages/settings.html">Settings</a>
+        </nav>
+
+        <div class="admin">
+            <strong>Admin Panel</strong>
+            <small>Administrator</small>
+        </div>
+    </aside>
+
+    <main class="main">
+
+        <header>
+            <div>
+                <h1>Employee Management</h1>
+                <p>Register and manage employee information.</p>
+            </div>
+            <div class="profile">Admin</div>
+        </header>
+
+        <section class="panel">
+            <h2>Add New Employee</h2>
+
+            <form method="POST" action="/api/employees">
+
+                <p>Employee ID</p>
+                <input type="text" name="employee_id" required>
+
+                <p>Full Name</p>
+                <input type="text" name="name" required>
+
+                <p>Email Address</p>
+                <input type="email" name="email" required>
+
+                <p>Department</p>
+                <input type="text" name="department" required>
+
+                <p>Monthly Salary (₹)</p>
+                <input type="number" name="salary" min="1" step="0.01" required>
+
+                <br><br>
+                <button type="submit">Register Employee</button>
+
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2>Registered Employees</h2>
+
+            <div style="overflow-x:auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Employee ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Department</th>
+                            <th>Salary (₹)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="employeeList">
+                        <tr>
+                            <td colspan="6">Loading employees...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+
+        async function loadEmployees() {
+
+            const employeeList =
+                document.getElementById("employeeList");
+
+            try {
+
+                const response = await fetch("/api/employees");
+
+                if (!response.ok) {
+                    throw new Error("Unable to load employees");
+                }
+
+                const data = await response.text();
+
+                employeeList.innerHTML = "";
+
+                if (!data.trim()) {
+                    employeeList.innerHTML =
+                        '<tr><td colspan="6">No employees registered yet.</td></tr>';
+                    return;
+                }
+
+                const records = data.trim().split(/\r?\n/);
+
+                records.forEach(record => {
+
+                    const fields = record.split("|");
+
+                    if (fields.length !== 5) return;
+
+                    const [id, name, email, department, salary] = fields;
+
+                    const row = document.createElement("tr");
+
+                    [id, name, email, department,
+                     "₹" + Number(salary).toLocaleString("en-IN")]
+                        .forEach(value => {
+
+                            const cell = document.createElement("td");
+                            cell.textContent = value;
+                            row.appendChild(cell);
+
+                        });
+
+                    const actions = document.createElement("td");
+
+                    const editButton = document.createElement("button");
+                    editButton.textContent = "Edit";
+                    editButton.type = "button";
+                    editButton.style.marginRight = "8px";
+
+                    editButton.onclick = () => {
+                        editEmployee(id, name, email, department, salary);
+                    };
+
+                    const deleteButton = document.createElement("button");
+                    deleteButton.textContent = "Delete";
+                    deleteButton.type = "button";
+
+                    deleteButton.onclick = () => {
+                        deleteEmployee(id, name);
+                    };
+
+                    actions.appendChild(editButton);
+                    actions.appendChild(deleteButton);
+
+                    row.appendChild(actions);
+                    employeeList.appendChild(row);
+
+                });
+
+            } catch (error) {
+
+                employeeList.innerHTML =
+                    '<tr><td colspan="6">Error loading employees. Please refresh.</td></tr>';
+
+                console.error(error);
+
+            }
+        }
+
+
+        async function editEmployee(id, name, email, department, salary) {
+
+            const newName = prompt("Enter employee name:", name);
+            if (newName === null) return;
+
+            const newEmail = prompt("Enter employee email:", email);
+            if (newEmail === null) return;
+
+            const newDepartment = prompt("Enter department:", department);
+            if (newDepartment === null) return;
+
+            const newSalary = prompt("Enter monthly salary:", salary);
+            if (newSalary === null) return;
+
+            if (!newName.trim() ||
+                !newEmail.trim() ||
+                !newDepartment.trim() ||
+                !newSalary.trim() ||
+                !Number.isFinite(Number(newSalary)) ||
+                Number(newSalary) <= 0) {
+
+                alert("Please enter valid employee details.");
+                return;
+            }
+
+            const formData = new URLSearchParams();
+
+            formData.append("employee_id", id);
+            formData.append("name", newName.trim());
+            formData.append("email", newEmail.trim());
+            formData.append("department", newDepartment.trim());
+            formData.append("salary", newSalary);
+
+            try {
+
+                const response = await fetch("/api/employees/update", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded"
+                    },
+                    body: formData
+                });
+
+                const message = await response.text();
+
+                if (!response.ok) {
+                    alert(message);
+                    return;
+                }
+
+                alert("Employee updated successfully!");
+                loadEmployees();
+
+            } catch (error) {
+
+                alert("Unable to update employee.");
+                console.error(error);
+
+            }
+        }
+
+
+        async function deleteEmployee(id, name) {
+
+            const confirmed = confirm(
+                "Are you sure you want to delete " +
+                name + " (" + id + ")?"
+            );
+
+            if (!confirmed) return;
+
+            const formData = new URLSearchParams();
+            formData.append("employee_id", id);
+
+            try {
+
+                const response = await fetch("/api/employees/delete", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded"
+                    },
+                    body: formData
+                });
+
+                const message = await response.text();
+
+                if (!response.ok) {
+                    alert(message);
+                    return;
+                }
+
+                alert("Employee deleted successfully!");
+                loadEmployees();
+
+            } catch (error) {
+
+                alert("Unable to delete employee.");
+                console.error(error);
+
+            }
+        }
+
+        loadEmployees();
+
+    </script>
+
+</body>
+</html>
